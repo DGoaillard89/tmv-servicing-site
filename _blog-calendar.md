@@ -16,6 +16,9 @@ testing (27 Nov 2026), checking TMV temperatures yourself (27 Nov 2026).
 
 **Sister-site angles avoided:** tmvservicing.london (London hotels, HMOs, mansion blocks, CPZ access, London
 winter cold water, London schools in summer, leisure centres, student halls at Christmas, water-off/burst main),
+Also checked against the tmvservicing.london 52-week calendar (_blog-calendar.md): its older relatives at Christmas,
+mosque ablutions, service charges, Section 20, salons, theatres, children's homes and other London weeks are theirs;
+weeks 10 and 41 here were replaced to avoid clashes with it.
 Legionella Risk Assessments (sentinel temperature checks, shower head cleaning, eyewash, dead legs, voids,
 a Legionella month-by-month planner), coolingtowertreatment.co.uk, HomeWaterSofteners.co.uk.
 
@@ -103,12 +106,12 @@ a Legionella month-by-month planner), coolingtowertreatment.co.uk, HomeWaterSoft
 - **Status:** planned
 
 ### Week 10: Fri 2027-02-05 11:33
-- **Title:** Fitting a TMV for an elderly relative at home
-- **Slug:** `tmv-for-elderly-relative-at-home`
-- **Search intent:** Should I fit a TMV for an older parent's bathroom?
-- **Seasonal hook:** Winter visits to older relatives
-- **Supports:** Installation (/tmv-installation.html), TMV servicing (/tmv-servicing.html)
-- **Angle:** Homeowner angle: bath vs shower, TMV2 for domestic, keeping it serviced, pairing with other bathroom adaptations.
+- **Title:** Private water supplies and boreholes: looking after TMVs off the mains
+- **Slug:** `tmvs-on-private-water-supplies`
+- **Search intent:** How do TMVs cope on a borehole or private water supply?
+- **Seasonal hook:** February: winter rain can bring more sediment into private supplies
+- **Supports:** TMV servicing (/tmv-servicing.html), Installation (/tmv-installation.html)
+- **Angle:** Rural care homes, farms, estates and holiday sites off the mains: sediment and strainers, pump-driven pressure swings, any treatment kit upstream, shorter strainer intervals. National, rural.
 - **Status:** planned
 
 ### Week 11: Wed 2027-02-10 20:12
@@ -388,12 +391,12 @@ a Legionella month-by-month planner), coolingtowertreatment.co.uk, HomeWaterSoft
 - **Status:** planned
 
 ### Week 41: Mon 2027-09-06 13:27
-- **Title:** Ablution facilities: TMVs in mosques and faith buildings
-- **Slug:** `tmvs-in-faith-building-ablutions`
-- **Search intent:** Do ablution areas need TMVs, and how are they maintained?
-- **Seasonal hook:** Autumn: busy community calendars
-- **Supports:** Sectors (/sectors.html), Installation (/tmv-installation.html)
-- **Angle:** Heavy use at set times, many taps, group mixing questions, cleaning around valves. Respectful, practical.
+- **Title:** Managing TMVs across a nationwide branch estate
+- **Slug:** `tmvs-across-a-multi-site-estate`
+- **Search intent:** How do we manage TMV testing across lots of sites in different parts of the country?
+- **Seasonal hook:** September: Q4 planning for multi-site estates
+- **Supports:** Asset registers (/asset-registers.html), How it works (/process.html), TMV servicing (/tmv-servicing.html)
+- **Angle:** Retail, banking, pharmacy and office branch networks: one register and valve ID format, consistent test method and reports, grouping visits by region, what head office needs to see. Not schools (see the MAT week).
 - **Status:** planned
 
 ### Week 42: Fri 2027-09-17 07:52
