@@ -3,3 +3,5 @@ _build-notes.md
 __pycache__/
 _overflow.html
 _frame.html
+_shots/
+_site/

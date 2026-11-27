@@ -1,0 +1,25 @@
+# Never served. Used by the publish workflow: rsync -a --exclude-from=.deployignore ./ _site/
+# Repo and CI
+/.git
+/.github
+/.gitignore
+/.deployignore
+/_site
+# Build tooling and sources (posts in _src/blog may be queued, i.e. not published yet)
+/_tools
+/_src
+/_og
+__pycache__
+# Notes, plans and calendars
+/_build-notes.md
+/_blog-calendar.md
+/README*
+*.md
+# Local helpers, screenshots, junk
+/_frame.html
+/_overflow.html
+/_shots
+/_screenshots
+.DS_Store
+# Anything else starting with an underscore at the root is private by convention
+/_*

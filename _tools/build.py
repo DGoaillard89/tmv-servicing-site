@@ -7,12 +7,21 @@ This script wraps each body in the shared head/header/footer and writes the
 finished HTML to the site root (or /blog/). It also writes sitemap.xml.
 
 Run from anywhere:  python3 _tools/build.py
+
+Scheduled publishing: every post has a "publish" datetime ("YYYY-MM-DD HH:MM",
+Europe/London). Posts whose time hasn't come yet are queued: no HTML is written
+for them and they appear nowhere (index, homepage, related blocks, sitemap).
+Set BUILD_NOW="2027-01-15 12:00" (Europe/London) to pretend it's another time.
+Standard library only, so the GitHub Action can run it on plain Python.
 """
 import json
+import os
 import re
 import html
-from datetime import date
+import shutil
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "_src"
@@ -22,6 +31,10 @@ BRAND = "TMV Servicing"
 # a page can override it with "lastmod" in its meta. (Fixed, so a rebuild on
 # another day doesn't pretend every page changed.)
 TODAY = "2026-10-28"
+LONDON = ZoneInfo("Europe/London")
+OG_SRC = ROOT / "_og"            # per-post OG cards, rendered locally by _tools/og_post.py
+OG_OUT = ROOT / "assets" / "og"  # only published posts' cards are copied here
+DEFAULT_OG = "/assets/og-image.png"
 PHONE = "020 3633 6064"
 TEL = "tel:+442036336064"
 FONTS = "https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Sora:wght@400;600;700;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap"
@@ -61,6 +74,22 @@ BUSINESS_REF = {
     "address": {"@type": "PostalAddress", "streetAddress": "The Lightbox G16, 111 Power Road",
                 "addressLocality": "London", "addressRegion": "Chiswick", "postalCode": "W4 5PY", "addressCountry": "GB"},
 }
+
+
+def build_now():
+    """'Now' in Europe/London, or the BUILD_NOW override."""
+    override = os.environ.get("BUILD_NOW", "").strip()
+    if override:
+        return datetime.strptime(override, "%Y-%m-%d %H:%M").replace(tzinfo=LONDON)
+    return datetime.now(LONDON)
+
+
+def london_dt(value, default_time="09:00"):
+    """'YYYY-MM-DD HH:MM' or 'YYYY-MM-DD' (Europe/London) -> aware datetime."""
+    value = value.strip()
+    if len(value) == 10:
+        value += " " + default_time
+    return datetime.strptime(value, "%Y-%m-%d %H:%M").replace(tzinfo=LONDON)
 
 
 def icon(name, prefix):
@@ -114,8 +143,11 @@ def head(meta, prefix, schemas):
     blocks = "\n  ".join(ld(s) for s in schemas)
     extra = ""
     if meta.get("post"):
-        extra = (f'\n  <meta property="article:published_time" content="{meta["date"]}" />'
-                 f'\n  <meta property="article:modified_time" content="{meta.get("updated", meta["date"])}" />')
+        extra = (f'\n  <meta property="article:published_time" content="{meta["published_iso"]}" />'
+                 f'\n  <meta property="article:modified_time" content="{meta["modified_iso"]}" />')
+    og_image = DOMAIN + meta.get("og_image", DEFAULT_OG)
+    og_alt = html.escape(html.unescape(meta["title_h1"])) if meta.get("og_image") else \
+        "TMV Servicing: thermostatic mixing valve testing, servicing and installation"
     robots = '\n  <meta name="robots" content="noindex" />' if meta.get("noindex") else ""
     return f"""<!doctype html>
 <html lang="en-GB">
@@ -132,14 +164,14 @@ def head(meta, prefix, schemas):
   <meta property="og:title" content="{meta.get('og_title', t)}" />
   <meta property="og:description" content="{d}" />
   <meta property="og:url" content="{url}" />
-  <meta property="og:image" content="{DOMAIN}/assets/og-image.png" />
+  <meta property="og:image" content="{og_image}" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="TMV Servicing: thermostatic mixing valve testing, servicing and installation" />{extra}
+  <meta property="og:image:alt" content="{og_alt}" />{extra}
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="{meta.get('og_title', t)}" />
   <meta name="twitter:description" content="{d}" />
-  <meta name="twitter:image" content="{DOMAIN}/assets/og-image.png" />
+  <meta name="twitter:image" content="{og_image}" />
   <meta name="theme-color" content="#13202c" />
   <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="{prefix}assets/apple-touch-icon.png" />
@@ -310,6 +342,8 @@ def expand(body, posts, prefix, meta):
     by_slug = {p["slug"]: p for p in posts}
 
     def postlink(m):
+        if m.group(1) in QUEUED:  # exists but not published yet: plain text, links itself once it's live
+            return QUEUED[m.group(1)]["title_h1"]
         if m.group(1) not in by_slug:  # never link to a post that doesn't exist
             raise SystemExit(f"{{{{postlink:{m.group(1)}}}}}: no such post")
         p = by_slug[m.group(1)]
@@ -359,9 +393,9 @@ def render(meta, posts):
         schemas.insert(0, {
             "@context": "https://schema.org", "@type": "BlogPosting",
             "headline": html.unescape(meta["title_h1"]), "description": html.unescape(meta["description"]),
-            "datePublished": meta["date"], "dateModified": meta.get("updated", meta["date"]),
+            "datePublished": meta["published_iso"], "dateModified": meta["modified_iso"],
             "author": org(), "publisher": org(),
-            "image": DOMAIN + "/assets/og-image.png",
+            "image": DOMAIN + meta.get("og_image", DEFAULT_OG),
             "mainEntityOfPage": {"@type": "WebPage", "@id": DOMAIN + meta["url"]}})
     if crumbs:
         body = body.replace("{{crumbs}}", page_hero_crumbs(crumbs, prefix))
@@ -384,7 +418,7 @@ def post_body(meta, posts):
           <span class="eyebrow">{meta.get('kicker', 'Advice')}</span>
           <h1>{meta['title_h1']}</h1>
           <p class="page-hero__lede">{meta['description']}</p>
-          <p class="post-meta"><span>By {BRAND}</span><time datetime="{meta['date']}">{nice_date(meta['date'])}</time><span>{meta['read']} min read</span></p>
+          <p class="post-meta"><span>By {BRAND}</span><time datetime="{meta['published_iso']}">{nice_date(meta['date'])}</time><span>{meta['read']} min read</span></p>
         </div>
       </div>
     </section>
@@ -424,10 +458,46 @@ def post_body(meta, posts):
     return hero
 
 
+QUEUED = {}  # slug -> meta for posts whose publish time hasn't come yet
+
+
+def unlink_queued(page_html):
+    """Belt and braces: turn any hard-coded link to a queued post into plain text."""
+    def fix(m):
+        print(f"  note: unlinked queued post {m.group(2)} (it links itself once published)")
+        return m.group(3)
+    for slug in QUEUED:
+        page_html = re.sub(r'<a href="([^"]*?)blog/(' + re.escape(slug) + r')\.html"[^>]*>(.*?)</a>', fix, page_html,
+                           flags=re.S)
+        page_html = re.sub(r'<a href="(\.?/?)(' + re.escape(slug) + r')\.html"[^>]*>(.*?)</a>', fix, page_html,
+                           flags=re.S)
+    return page_html
+
+
+def linked_post_dates(page_html, posts):
+    """Dates of published posts a rendered page links to (for an honest sitemap lastmod)."""
+    by_slug = {p["slug"]: p for p in posts}
+    slugs = set(re.findall(r'href="[^"]*?blog/([\w-]+)\.html"', page_html))
+    slugs |= set(re.findall(r'href="([\w-]+)\.html"', page_html))  # relative links on /blog/ pages
+    return [by_slug[s]["date"] for s in slugs if s in by_slug]
+
+
 def main():
+    now = build_now()
+    print(f"Build time (Europe/London): {now:%Y-%m-%d %H:%M}" + (" [BUILD_NOW]" if os.environ.get("BUILD_NOW") else ""))
     posts = []
     for f in sorted((SRC / "blog").glob("*.html")):
         m = parse(f)
+        if "publish" not in m:
+            raise SystemExit(f"{f.name}: needs a \"publish\": \"YYYY-MM-DD HH:MM\" (Europe/London)")
+        pub = london_dt(m["publish"])
+        upd = m.get("updated", m["publish"][:10])
+        mod = pub if upd == m["publish"][:10] else london_dt(upd)
+        m["date"] = pub.date().isoformat()
+        m["updated"] = mod.date().isoformat()
+        m["published_iso"] = pub.isoformat()
+        m["modified_iso"] = mod.isoformat()
+        m["pub_dt"] = pub
         m["post"] = True
         m["prefix"] = "../"
         m["url"] = f"/blog/{m['slug']}.html"
@@ -438,8 +508,36 @@ def main():
         m["words"] = words
         m["read"] = max(3, round(words / 220))
         m["crumbs"] = [["Home", "/"], ["Advice", "/blog/"], [m.get("crumb", m["title"]), m["url"]]]
-        posts.append(m)
-    posts.sort(key=lambda p: (p["date"], p.get("seq", 0)), reverse=True)
+        if pub <= now:
+            posts.append(m)
+        else:
+            QUEUED[m["slug"]] = m
+    posts.sort(key=lambda p: (p["pub_dt"], p.get("seq", 0)), reverse=True)
+
+    # Per-post OG cards: copy published posts' cards from _og/ into assets/og/.
+    # A missing card (e.g. in CI, which has no Chrome) falls back to the default image.
+    OG_OUT.mkdir(parents=True, exist_ok=True)
+    wanted_og = set()
+    for m in posts:
+        src = OG_SRC / f"{m['slug']}.png"
+        if src.exists():
+            dest = OG_OUT / src.name
+            if not dest.exists() or dest.read_bytes() != src.read_bytes():
+                shutil.copyfile(src, dest)
+            wanted_og.add(src.name)
+            m["og_image"] = f"/assets/og/{src.name}"
+    for f in OG_OUT.glob("*.png"):
+        if f.name not in wanted_og:
+            f.unlink()
+    if not any(OG_OUT.iterdir()):
+        OG_OUT.rmdir()
+
+    # Remove generated post pages that shouldn't exist (queued, renamed or deleted posts)
+    live = {Path(m["out"]).name for m in posts} | {"index.html"}
+    for f in (ROOT / "blog").glob("*.html"):
+        if f.name not in live:
+            print(f"  removed {f.relative_to(ROOT)} (not published)")
+            f.unlink()
 
     pages = [parse(f) for f in sorted(SRC.glob("*.html"))]
     pages += [parse(f) for f in sorted((SRC / "areas").glob("*.html"))]  # /areas/ hub + area pages
@@ -447,7 +545,10 @@ def main():
     for m in pages:
         out = ROOT / m["out"]
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(render(m, posts))
+        page_html = unlink_queued(render(m, posts))
+        out.write_text(page_html)
+        # lastmod moves on when a newly published post appears on the page (index, homepage, related blocks)
+        m["lastmod_eff"] = max([m.get("lastmod", TODAY)] + linked_post_dates(page_html, posts))
         built.append(m)
 
     for m in posts:
@@ -457,22 +558,24 @@ def main():
                         lambda x: related_block(posts, "../", x.group(1), "Keep reading", exclude=x.group(2),
                                                 tags=m.get("tags")), m_body)
         m2 = dict(m, body=m_body)
-        (ROOT / m["out"]).write_text(render(m2, posts))
+        (ROOT / m["out"]).write_text(unlink_queued(render(m2, posts)))
         print(f"post {m['slug']}: {m['words']} words")
+    for m in sorted(QUEUED.values(), key=lambda p: p["pub_dt"]):
+        print(f"queued {m['slug']}: publishes {m['publish']} ({m['words']} words)")
 
     # sitemap
     urls = []
     for m in built:
         if m.get("noindex"):
             continue
-        urls.append((DOMAIN + m["url"], m.get("lastmod", TODAY)))
+        urls.append((DOMAIN + m["url"], m["lastmod_eff"]))
     for m in posts:
-        urls.append((DOMAIN + m["url"], m.get("updated", m["date"])))
+        urls.append((DOMAIN + m["url"], m["updated"]))
     xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     xml += [f"  <url><loc>{u}</loc><lastmod>{d}</lastmod></url>" for u, d in urls]
     xml.append("</urlset>")
     (ROOT / "sitemap.xml").write_text("\n".join(xml) + "\n")
-    print(f"Built {len(built)} pages, {len(posts)} posts, sitemap with {len(urls)} URLs")
+    print(f"Built {len(built)} pages, {len(posts)} posts ({len(QUEUED)} queued), sitemap with {len(urls)} URLs")
 
 
 if __name__ == "__main__":
